@@ -15,10 +15,8 @@
 5. [Calibrated Consensus & Clinical Triage](#5-calibrated-consensus--clinical-triage)
 6. [Verified 624-Scan Benchmark Results](#6-verified-624-scan-benchmark-results)
 7. [Web Application (FastAPI + React Studio)](#7-web-application-fastapi--react-studio)
-8. [Installation & Quickstart (Clone & Test)](#8-installation--quickstart-clone--test)
-9. [Publishing to GitHub (Maintainer Checklist)](#9-publishing-to-github-maintainer-checklist)
-10. [Project Structure](#10-project-structure)
-11. [Testing & Verification](#11-testing--verification)
+8. [Setup & Getting Started (Zip Users)](#8-setup--getting-started-zip-users)
+9. [Project Structure](#9-project-structure)
 
 ---
 
@@ -185,115 +183,31 @@ Evaluated on all **624 unique Kaggle `test/` scans** (`234` Normal, `390` Pneumo
 
 ---
 
-## 8. Installation & Quickstart (Clone & Test)
+## 8. Setup & Getting Started (Zip Users)
 
-Anyone cloning this repository can test the full web application and unit tests **without downloading the 5,856-image Kaggle dataset**—3 clinical CXR samples are already bundled in [`frontend/public/samples/`](frontend/public/samples/), and `pytest` uses built-in procedural phantoms.
+All step-by-step instructions to start from scratch after unzipping **AMIEDD**—including **Google Drive checkpoint downloads**, **Kaggle dataset download**, **testing**, and **launching the web app**—are in **[`SETUP.md`](SETUP.md)**.
 
-### 1. Clone & Set Up Python Environment (`Python >= 3.10`)
-Make sure [Git LFS](https://git-lfs.com/) is installed so the pretrained model weights in `checkpoints/` are downloaded automatically during clone:
+**Quick Overview:**
 ```bash
-git lfs install
-git clone https://github.com/jayantpatel06/AMIEDD.git
 cd AMIEDD
-
 python -m venv venv
-# Windows:
-venv\Scripts\activate
-# Linux/macOS:
-source venv/bin/activate
-
+venv\Scripts\activate          # Linux/macOS: source venv/bin/activate
 pip install -e .
+python -m pytest tests/ -v      # Step 3: verify installation (15/15 tests)
+# Step 4: download checkpoints/ from Google Drive (see SETUP.md) or train from scratch
+python server.py                # Step 6: launch Web App at http://localhost:8000
 ```
 
-### 2. Verify Pretrained Checkpoints (Tracked via Git LFS)
-Cloning with Git LFS downloads the 5 inference checkpoints automatically under `checkpoints/`:
-```text
-checkpoints/
-├── detector/best_detector.pth
-├── enhancer/best_enhancer.pth
-└── disease_models/
-    ├── efficientnet_b0.pth
-    ├── densenet121.pth
-    └── resnet50.pth
-```
-If you cloned before installing Git LFS (and see tiny ~130-byte pointer files), fetch the weights with:
-```bash
-git lfs install
-git lfs pull
-```
-> **Note:** Without these 5 trained checkpoints, `server.py` falls back to uninitialized weights for Model 1 & Model 2 and ImageNet weights for Model 3—so predictions will not reflect the trained AMIEDD system unless you pull the LFS checkpoints or train from scratch (Step 5).
-
-### 3. Build Frontend & Launch the Web App (`Node.js >= 20.19` or `>= 22.12`)
-```bash
-cd frontend
-npm install
-npm run build
-cd ..
-
-python server.py
-```
-Open **http://localhost:8000** in your browser, go to **Testing Studio**, pick one of the 3 bundled CXR scans (or upload any X-ray), adjust degradation sliders, and click **Send to AI Pipeline**.
-
-*(For frontend hot-reload dev mode, run `npm run dev` in `frontend/`; `vite.config.ts` proxies `/api` to `localhost:8000`.)*
-
-### 4. Dataset Setup *(Only Needed for Training or Full 624-Scan Evaluation)*
-Place the Kaggle Chest X-Ray (Pneumonia) dataset at `data/chest_xray/` (`train/`, `val/`, `test/` with `NORMAL/` and `PNEUMONIA/`), or configure `~/.kaggle/kaggle.json` and run:
-```bash
-python -c "from src.data.download_kaggle import setup_kaggle_dataset; setup_kaggle_dataset('data/chest_xray')"
-```
-*(If no Kaggle key is present, [`download_kaggle.py`](src/data/download_kaggle.py) generates procedural CXR phantoms for testing.)*
-
-### 5. Training, Fine-Tuning & Evaluation Scripts
-```bash
-# Full pipeline (Model 1 -> Model 2 -> Step 3 eval)
-python scripts/run_full_pipeline.py --mode all
-
-# Paired clean+restored domain adaptation & validation Platt calibration for Model 3
-python scripts/finetune_classifiers.py
-
-# Standalone 624-scan benchmark evaluation (outputs/evaluation/evaluation_report.{md,json})
-python scripts/run_step3_eval.py
-
-# Single-image 5-panel visualization demo
-python scripts/demo_single_image.py --noise 0.6 --blur 0.5 --contrast 0.3 --compression 0.4
-```
+> Follow [`SETUP.md`](SETUP.md) step by step (Steps 1–7) for the **Google Drive checkpoints link**, **Kaggle dataset setup (`paultimothymooney/chest-xray-pneumonia`)**, and **optional CLI evaluation/training commands**.
 
 ---
 
-## 9. Publishing to GitHub (Maintainer Checklist)
-
-### What Gets Pushed via Git
-Standard tracked source files (~a few MB total; `.gitignore` excludes `data/chest_xray`, `frontend/node_modules/`, `frontend/dist/`, and `last_*.pth`):
-- `server.py`, `pyproject.toml`, `README.md`, `.gitignore`, `.gitattributes`
-- `configs/default_config.yaml` and **`configs/calibration.json`** *(essential for calibrated consensus triage)*
-- `src/`, `scripts/`, `tests/`
-- `frontend/` source code + `frontend/public/samples/` *(3 bundled test X-rays)*
-- `outputs/` *(pre-generated benchmark report and comparison figures; use `git add -f outputs/` if committing regenerated files since `outputs/` is gitignored)*
-
-### Model Weights via Git LFS (`*.pth`)
-`.gitattributes` tracks `*.pth` via **Git LFS**, and `.gitignore` allows the 5 inference checkpoints (`best_detector.pth`, `best_enhancer.pth`, `disease_models/*.pth`) while keeping `last_*.pth` ignored:
-```bash
-git add .gitattributes .gitignore README.md
-git add checkpoints/detector/best_detector.pth checkpoints/enhancer/best_enhancer.pth checkpoints/disease_models/*.pth
-git lfs status   # verify all 5 .pth files are marked as LFS
-git commit -m "chore: track inference checkpoints with Git LFS and update README"
-git push origin main
-```
-*(Optional — to reduce Git LFS storage/bandwidth from ~351 MiB to ~196 MiB before committing, strip `optimizer_state_dict` from the detector and enhancer checkpoints; `server.py` loads pure `model_state_dict` directly:)*
-```python
-import torch
-for p in ["checkpoints/detector/best_detector.pth", "checkpoints/enhancer/best_enhancer.pth"]:
-    ckpt = torch.load(p, map_location="cpu")
-    if "model_state_dict" in ckpt:
-        torch.save({"model_state_dict": ckpt["model_state_dict"]}, p)
-```
-
----
-
-## 10. Project Structure
+## 9. Project Structure
 
 ```
 AMIEDD/
+├── README.md                         # Project overview, architecture & verified benchmarks
+├── SETUP.md                          # Step-by-step setup guide for zip users (Drive + Kaggle)
 ├── server.py                         # FastAPI inference & static-hosting server (port 8000)
 ├── pyproject.toml                    # Dependencies and pytest configuration
 ├── configs/
@@ -333,27 +247,11 @@ AMIEDD/
 ├── tests/                            # 15 pytest unit & end-to-end integration tests
 ├── frontend/                         # React 19 + Vite + TypeScript + TailwindCSS v3 app
 │   ├── public/samples/               # Real Kaggle CXR presets (Normal, Bacterial, Viral)
+│   ├── dist/                         # Pre-built UI served directly by server.py
 │   └── src/components/               # OverviewPage, StudioPage, ArchitecturePage, Navbar, Slider
 ├── outputs/
 │   ├── evaluation/                   # evaluation_report.md & evaluation_report.json
 │   └── visualizations/               # demo_single_image.png & sample_comparison.png
-├── checkpoints/                      # Trained weights (gitignored)
-└── data/chest_xray/                  # 5,856 Kaggle CXR scans (gitignored)
-```
-
----
-
-## 11. Testing & Verification
-
-```bash
-# Run Python unit & end-to-end tests (15/15 passing; uses built-in procedural phantoms)
-python -m pytest tests/ -v
-
-# Check backend health once `python server.py` is running
-curl http://localhost:8000/api/health
-
-# Build and lint the frontend
-cd frontend
-npm run build
-npm run lint
+├── checkpoints/                      # Trained weights (download via Google Drive; see SETUP.md)
+└── data/chest_xray/                  # Kaggle CXR scans (optional for training/eval; see SETUP.md)
 ```
